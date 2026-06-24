@@ -53,11 +53,11 @@ This project answers four critical questions that any Campaign Measurement Analy
 
 | Metric | Control | Treatment | Delta |
 |---|---|---|---|
-| Conversion Rate | 2.83% | 3.35% | **+0.52 pp** |
-| Visit Rate | 9.1% | 10.3% | **+1.2 pp** |
-| Relative Conversion Lift | — | — | **+18.4%** |
-| Chi-Square p-value | — | — | **< 2×10⁻¹⁰** |
-| Top-10% Decile Lift | — | — | **+1.8 pp** |
+| Conversion Rate | 2.954% | 3.581% | **+0.628 pp** |
+| Visit Rate | 7.719% | 10.167% | **+2.448 pp** |
+| Relative Conversion Lift | — | — | **+21.3%** |
+| Chi-Square p-value | — | — | **< 2×10⁻⁹⁴** |
+| Top-10% Decile Lift | — | — | **+0.947 pp** |
 
 ### ROI Summary
 
