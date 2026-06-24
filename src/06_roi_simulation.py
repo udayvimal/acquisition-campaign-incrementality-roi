@@ -1,24 +1,28 @@
 """
-ROI Simulation.
+ROI Simulation — Incrementality-Based Framework.
 
 Economics:
   cost_per_impression  = $0.05  (cost to show ad to one user)
   value_per_conversion = $20.00 (revenue from one conversion)
 
+Key insight: ROI must be based on INCREMENTAL conversions (lift), not total
+conversions. Total conversions include organic (would have happened anyway).
+
 Strategies compared:
-  A. Treat Nobody    — spend $0, earn only organic conversions
-  B. Treat Everyone  — spend budget on all users
-  C. Treat Top Decile (10%) — target users ranked by uplift score
+  A. Treat Nobody    -- $0 spend, organic conversions only
+  B. Treat Everyone  -- show ad to all 1.5M users
+  C. Treat Top Decile (10%) -- target users ranked by uplift score
+  D. Treat Top Quintile (20%)
 
-ROI formula:
-  Revenue = conversions * value_per_conversion
-  Cost    = treated_users * cost_per_impression
-  Profit  = Revenue - Cost
-  ROI     = (Revenue - Cost) / Cost * 100%
-  Incremental ROI = vs. Treat-Nobody baseline
+Formulas:
+  Incremental conversions = lift_rate * n_targeted
+  Incremental revenue     = incr_conversions * value_per_conversion
+  Campaign cost           = n_targeted * cost_per_impression
+  Incremental profit      = Incremental revenue - Campaign cost
+  ROI                     = Incremental profit / Campaign cost * 100%
+  Incremental CPA         = Campaign cost / Incremental conversions
 
-Output:
-  data/roi_summary.csv
+Output: data/roi_summary.csv
 """
 
 import os
@@ -32,106 +36,88 @@ COST_PER_IMPRESSION  = 0.05
 VALUE_PER_CONVERSION = 20.00
 
 
-def compute_roi(n_users: int, n_treated: int, conversions: int,
-                label: str) -> dict:
-    cost    = n_treated * COST_PER_IMPRESSION
-    revenue = conversions * VALUE_PER_CONVERSION
-    profit  = revenue - cost
-    roi     = (profit / cost * 100) if cost > 0 else 0.0
-    cpa     = cost / conversions if conversions > 0 else 0.0
+def compute_strategy(label, n_total, n_targeted, lift_rate, ctrl_rate):
+    """
+    lift_rate: incremental conversion rate for targeted users (treat_rate - ctrl_rate)
+    """
+    incr_conversions = lift_rate * n_targeted
+    organic_convs    = ctrl_rate * n_total
+    total_convs      = organic_convs + incr_conversions
+
+    campaign_cost = n_targeted * COST_PER_IMPRESSION
+    incr_revenue  = incr_conversions * VALUE_PER_CONVERSION
+    incr_profit   = incr_revenue - campaign_cost
+    roi           = (incr_profit / campaign_cost * 100) if campaign_cost > 0 else 0.0
+    incr_cpa      = (campaign_cost / incr_conversions) if incr_conversions > 0 else float("inf")
+
     return {
-        "strategy":              label,
-        "n_users":               n_users,
-        "n_treated":             n_treated,
-        "treatment_rate_pct":    round(n_treated / n_users * 100, 1),
-        "total_conversions":     conversions,
-        "conversion_rate_pct":   round(conversions / n_users * 100, 4),
-        "total_cost_usd":        round(cost, 2),
-        "total_revenue_usd":     round(revenue, 2),
-        "profit_usd":            round(profit, 2),
-        "roi_pct":               round(roi, 2),
-        "cost_per_acquisition":  round(cpa, 4),
+        "strategy":                label,
+        "n_targeted":              n_targeted,
+        "targeting_pct":           round(n_targeted / n_total * 100, 1),
+        "organic_conversions":     round(organic_convs),
+        "incremental_conversions": round(incr_conversions, 1),
+        "total_conversions":       round(total_convs, 1),
+        "campaign_cost_usd":       round(campaign_cost, 2),
+        "incremental_revenue_usd": round(incr_revenue, 2),
+        "incremental_profit_usd":  round(incr_profit, 2),
+        "roi_pct":                 round(roi, 2),
+        "incremental_cpa_usd":     round(incr_cpa, 4),
     }
 
 
 def run():
-    print("=== ROI Simulation ===\n")
+    print("=== ROI Simulation (Incrementality-Based) ===\n")
 
     scores_path = os.path.join(DATA_DIR, "uplift_scores.csv")
-    raw_path    = os.path.join(DATA_DIR, "criteo_uplift_sample.csv")
+    decile_path = os.path.join(DATA_DIR, "decile_summary.csv")
 
-    print("Loading uplift scores …")
+    print("Loading data ...")
     scores = pd.read_csv(scores_path)
+    decile = pd.read_csv(decile_path)
+    N      = len(scores)
 
-    print(f"Loaded {len(scores):,} users\n")
-    N = len(scores)
+    ctrl_rate  = scores[scores.treatment == 0]["conversion"].mean()
+    treat_rate = scores[scores.treatment == 1]["conversion"].mean()
+    avg_lift   = treat_rate - ctrl_rate
 
-    # Organic conversion rate (control group baseline)
-    ctrl_conv_rate = scores[scores.treatment == 0]["conversion"].mean()
+    top10_lift_pp   = decile[decile.uplift_decile == 10]["actual_lift_pp"].values[0]
+    top20_deciles   = decile[decile.uplift_decile >= 9]["actual_lift_pp"].mean()
+    top10_lift      = top10_lift_pp / 100
+    top20_lift      = top20_deciles / 100
 
-    # --- Strategy A: Treat Nobody ---
-    # Everyone behaves like control (no ads shown)
-    organic_convs = int(N * ctrl_conv_rate)
-    strat_a = compute_roi(N, 0, organic_convs, "A: Treat Nobody (baseline)")
-    strat_a["roi_pct"] = 0.0
+    print(f"  N={N:,}  |  control={ctrl_rate:.4f}  treatment={treat_rate:.4f}  avg_lift={avg_lift*100:.4f}pp")
+    print(f"  Top-10% lift={top10_lift_pp:.4f}pp  |  Top-20% lift={top20_deciles:.4f}pp\n")
 
-    # --- Strategy B: Treat Everyone ---
-    # We need conversion rates: use actual data observed conversion for treatment group
-    treat_conv_rate = scores[scores.treatment == 1]["conversion"].mean()
-    # Simulate: all N users treated → expected conversions at treatment rate
-    all_treat_convs = int(N * treat_conv_rate)
-    strat_b = compute_roi(N, N, all_treat_convs, "B: Treat Everyone")
+    strat_a = compute_strategy("A: Treat Nobody (baseline)", N, 0, 0.0, ctrl_rate)
+    strat_a.update({"incremental_profit_usd": 0.0, "roi_pct": 0.0, "incremental_cpa_usd": 0.0})
 
-    # --- Strategy C: Top Decile (10% highest uplift) ---
-    top10_n   = N // 10
-    top10     = scores.nlargest(top10_n, "uplift_score")
-    # Observed conversion in these high-uplift users (use actual if treated, else p_treat)
-    # Mixed treatment: use weighted expected conversion
-    top10_convs = int(
-        top10.apply(lambda r: r["p_treat"] if r["uplift_score"] >= 0 else r["p_ctrl"],
-                    axis=1).sum()
-    )
-    strat_c = compute_roi(N, top10_n, top10_convs, "C: Target Top-10% Uplift Decile")
-
-    # --- Strategy D: Top Quintile (20%) ---
-    top20_n   = N // 5
-    top20     = scores.nlargest(top20_n, "uplift_score")
-    top20_convs = int(top20.apply(
-        lambda r: r["p_treat"] if r["uplift_score"] >= 0 else r["p_ctrl"], axis=1).sum())
-    strat_d = compute_roi(N, top20_n, top20_convs, "D: Target Top-20% Uplift Quintile")
+    strat_b = compute_strategy("B: Treat Everyone", N, N, avg_lift, ctrl_rate)
+    strat_c = compute_strategy("C: Target Top-10% Uplift Decile", N, N // 10, top10_lift, ctrl_rate)
+    strat_d = compute_strategy("D: Target Top-20% Uplift Quintile", N, N // 5, top20_lift, ctrl_rate)
 
     results = pd.DataFrame([strat_a, strat_b, strat_c, strat_d])
 
-    # Incremental profit vs baseline
-    baseline_revenue = strat_a["total_revenue_usd"]
-    results["incremental_profit_usd"] = (
-        results["total_revenue_usd"] - results["total_cost_usd"] - baseline_revenue
-    ).round(2)
-    results["incremental_roi_pct"] = (
-        results["incremental_profit_usd"] / results["total_cost_usd"].replace(0, np.nan) * 100
-    ).round(2).fillna(0)
-
-    print("ROI Comparison Table")
-    print("=" * 80)
-    display_cols = ["strategy","n_treated","total_conversions","profit_usd",
-                    "roi_pct","incremental_profit_usd","cost_per_acquisition"]
-    print(results[display_cols].to_string(index=False))
+    print("ROI Comparison Table (Incrementality-Based)")
+    print("=" * 90)
+    cols = ["strategy", "n_targeted", "incremental_conversions",
+            "campaign_cost_usd", "incremental_profit_usd", "roi_pct", "incremental_cpa_usd"]
+    print(results[cols].to_string(index=False))
     print()
 
-    # Key insight
-    inc_c = results[results.strategy.str.startswith("C")]["incremental_profit_usd"].values[0]
-    inc_b = results[results.strategy.str.startswith("B")]["incremental_profit_usd"].values[0]
-    improvement = ((inc_c - inc_b) / abs(inc_b) * 100) if inc_b != 0 else 0
-    print(f"=== KEY INSIGHT ===")
-    print(f"  Targeting top 10% uplift decile delivers ${inc_c:,.2f} incremental profit")
-    print(f"  vs treating everyone (${inc_b:,.2f})")
-    efficiency = (inc_c / (strat_c["total_cost_usd"] or 1)) if strat_c["total_cost_usd"] else 0
-    print(f"  Efficiency: ${efficiency:.2f} incremental profit per $1 spend")
+    roi_b  = results.loc[results.strategy.str.startswith("B"), "roi_pct"].values[0]
+    roi_c  = results.loc[results.strategy.str.startswith("C"), "roi_pct"].values[0]
+    prof_c = results.loc[results.strategy.str.startswith("C"), "incremental_profit_usd"].values[0]
+    prof_b = results.loc[results.strategy.str.startswith("B"), "incremental_profit_usd"].values[0]
+    cpa_c  = results.loc[results.strategy.str.startswith("C"), "incremental_cpa_usd"].values[0]
+
+    print(f"=== KEY INSIGHTS ===")
+    print(f"  Treat Everyone:     ROI={roi_b:.1f}%   Incr. Profit=${prof_b:,.0f}")
+    print(f"  Top-10% Targeting:  ROI={roi_c:.1f}%   Incr. Profit=${prof_c:,.0f}   Incr. CPA=${cpa_c:.2f}")
+    print(f"  ROI advantage from precision targeting: {roi_c - roi_b:+.1f} pp")
 
     out_path = os.path.join(DATA_DIR, "roi_summary.csv")
     results.to_csv(out_path, index=False)
-    print(f"\nROI summary saved → {out_path}")
-
+    print(f"\nROI summary saved -> {out_path}")
     return results
 
 

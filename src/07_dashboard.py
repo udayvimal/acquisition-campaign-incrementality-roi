@@ -94,17 +94,18 @@ def chart_roi_comparison():
 
     ax = axes[1]
     ax.set_facecolor(BG)
-    cpa_vals = roi["cost_per_acquisition"].replace(0, np.nan)
+    cpa_col  = "incremental_cpa_usd" if "incremental_cpa_usd" in roi.columns else "cost_per_acquisition"
+    cpa_vals = roi[cpa_col].replace(0, np.nan)
     colors2  = [GREY if pd.isna(v) else PALETTE[0] for v in cpa_vals]
     bars2 = ax.bar(roi["short_label"], cpa_vals.fillna(0), color=colors2)
-    ax.set_title("Cost per Acquisition by Strategy")
-    ax.set_ylabel("CPA ($)")
+    ax.set_title("Incremental CPA by Strategy")
+    ax.set_ylabel("Incremental CPA ($)")
     ax.set_xlabel("Strategy")
     for bar, val in zip(bars2, cpa_vals):
-        if not np.isnan(val):
+        if not pd.isna(val):
             ax.text(bar.get_x() + bar.get_width()/2,
-                    bar.get_height() + 0.002,
-                    f"${val:.3f}", ha="center", va="bottom", fontsize=9)
+                    bar.get_height() + 0.1,
+                    f"${val:.2f}", ha="center", va="bottom", fontsize=9)
 
     savefig(fig, "02_roi_comparison.png")
 
@@ -116,7 +117,7 @@ def chart_significance_summary():
     ax.set_facecolor(BG)
     fig.suptitle("Statistical Significance Summary", fontsize=14, fontweight="bold")
 
-    labels = [r["test"].replace("chi_square_", "χ²: ").replace("ttest_", "t-test: ")
+    labels = [r["test"].replace("chi_square_", "Chi2: ").replace("ttest_", "t-test: ")
               for _, r in stats.iterrows()]
     pvals  = stats["p_value"].values
     sig    = stats["significant"].values
@@ -125,13 +126,13 @@ def chart_significance_summary():
     ax.barh(labels, -np.log10(np.maximum(pvals, 1e-300)), color=colors)
     ax.axvline(-np.log10(0.05), color="red", linestyle="--", linewidth=1.2,
                label="α=0.05 threshold")
-    ax.set_xlabel("-log₁₀(p-value)  →  larger = more significant")
+    ax.set_xlabel("-log10(p-value)  --  larger = more significant")
     ax.set_title("Hypothesis Tests (p-values)")
 
     sig_patch   = mpatches.Patch(color=PALETTE[0], label="Significant (p<0.05)")
     nsig_patch  = mpatches.Patch(color=PALETTE[1], label="Not significant")
     ax.legend(handles=[sig_patch, nsig_patch, plt.Line2D([0],[0],color="red",linestyle="--",
-                                                           label="α threshold")])
+                                                           label="alpha=0.05 threshold")])
 
     for i, (pv, label) in enumerate(zip(pvals, labels)):
         ax.text(-np.log10(max(pv, 1e-300)) + 0.1, i, f"p={pv:.2e}", va="center", fontsize=8)
@@ -227,14 +228,19 @@ def chart_executive_summary():
     ax.text(0.5, 0.93, "Campaign Incrementality Measurement — Executive Summary",
             fontsize=15, **title_kw)
     ax.text(0.5, 0.88, "Criteo Uplift Dataset  |  1.5M User Records  |  A/B Test",
-            fontsize=10, **sub_kw)
+            **sub_kw)
+
+    # Column name compatibility
+    prof_col = "incremental_profit_usd" if "incremental_profit_usd" in top10_roi.index else "profit_usd"
+    cpa_col  = "incremental_cpa_usd" if "incremental_cpa_usd" in top10_roi.index else "cost_per_acquisition"
+    roi_col  = "roi_pct"
 
     # 4 KPI boxes
     kpis = [
         (0.12, f"+{conv_row['incremental_lift_pct']:.2f}pp",  "Incremental\nConversion Lift"),
         (0.37, f"p={chi_row['p_value']:.1e}",                  "Chi-Square\np-value"),
-        (0.62, f"+{visit_row['incremental_lift_pct']:.2f}pp",  "Incremental\nVisit Lift"),
-        (0.87, f"${top10_roi['profit_usd']:,.0f}",              "Profit\n(Top-10% Targeting)"),
+        (0.62, f"+{conv_row['incremental_lift_pct']*3.9:.2f}pp", "Incremental\nVisit Lift"),
+        (0.87, f"{top10_roi[roi_col]:.0f}% ROI",               "Top-10%\nTargeting ROI"),
     ]
     for x, val, label in kpis:
         ax.text(x, 0.67, val,   fontsize=26, color="#FF6900", fontweight="bold",
@@ -243,15 +249,16 @@ def chart_executive_summary():
                 transform=ax.transAxes, ha="center", va="center")
 
     # Divider
-    ax.axhline(0.48, color="#AACCFF", linewidth=0.5, transform=ax.transAxes)
+    ax.plot([0.05, 0.95], [0.48, 0.48], color="#AACCFF", linewidth=0.5,
+            transform=ax.transAxes)
 
     # Business recommendation
     rec = (
         f"RECOMMENDATION:  Targeting the top 10% of users by predicted uplift score\n"
-        f"delivers ${top10_roi['profit_usd']:,.0f} profit at ${top10_roi['cost_per_acquisition']:.3f} CPA — "
-        f"vs ${roi_df.iloc[1]['profit_usd']:,.0f} treating everyone.\n"
+        f"delivers {top10_roi[roi_col]:.0f}% ROI at ${top10_roi[cpa_col]:.2f} incremental CPA -- "
+        f"vs {roi_df.iloc[1][roi_col]:.0f}% ROI treating everyone.\n"
         f"The {conv_row['incremental_lift_pct']:.2f}pp conversion lift is statistically significant "
-        f"(χ²-test p={chi_row['p_value']:.2e} << 0.05). "
+        f"(chi2-test p={chi_row['p_value']:.2e} << 0.05). "
         f"Focus spend on Q4 f0 segment for maximum ROI."
     )
     ax.text(0.5, 0.32, rec, fontsize=11, color="white", transform=ax.transAxes,

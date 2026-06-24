@@ -28,7 +28,7 @@ COLUMNS = ["treatment", "exposure", "visit", "conversion",
 def download_criteo_direct() -> bool:
     """Stream-download and gunzip the Criteo file, keeping only SAMPLE_N rows."""
     gz_path = os.path.join(DATA_DIR, "criteo_uplift_raw.csv.gz")
-    print(f"[1] Attempting direct download from Criteo server …")
+    print("[1] Attempting direct download from Criteo server ...")
     try:
         resp = requests.get(CRITEO_URL, stream=True, timeout=30)
         resp.raise_for_status()
@@ -43,20 +43,21 @@ def download_criteo_direct() -> bool:
                     print(f"  {pct:.0f}%", end="\r")
         print(f"\n  Downloaded {downloaded/1e6:.1f} MB")
 
-        print("  Decompressing and sampling …")
+        print("  Decompressing and sampling ...")
         chunks = []
         rows   = 0
         with gzip.open(gz_path, "rt") as f:
             for chunk in pd.read_csv(f, chunksize=200_000):
                 chunks.append(chunk)
                 rows += len(chunk)
-                print(f"  {rows:,} rows read …", end="\r")
+                print(f"  {rows:,} rows read ...", end="\r")
                 if rows >= SAMPLE_N:
                     break
         df = pd.concat(chunks).head(SAMPLE_N)
         df.to_csv(RAW_CSV, index=False)
-        os.remove(gz_path)
-        print(f"\n  Saved {len(df):,} rows → {RAW_CSV}")
+        if os.path.exists(gz_path):
+            os.remove(gz_path)
+        print(f"\n  Saved {len(df):,} rows -> {RAW_CSV}")
         return True
     except Exception as e:
         print(f"  Direct download failed: {e}")
@@ -65,7 +66,7 @@ def download_criteo_direct() -> bool:
 
 def download_huggingface() -> bool:
     """Try HuggingFace Hub dataset."""
-    print("[2] Attempting HuggingFace Hub download …")
+    print("[2] Attempting HuggingFace Hub download ...")
     try:
         from huggingface_hub import hf_hub_download
         path = hf_hub_download(
@@ -83,7 +84,7 @@ def download_huggingface() -> bool:
                     break
         df = pd.concat(chunks).head(SAMPLE_N)
         df.to_csv(RAW_CSV, index=False)
-        print(f"  Saved {len(df):,} rows → {RAW_CSV}")
+        print(f"  Saved {len(df):,} rows -> {RAW_CSV}")
         return True
     except Exception as e:
         print(f"  HuggingFace download failed: {e}")
@@ -96,7 +97,7 @@ def generate_synthetic() -> bool:
     Treatment rate ~50%, conversion rate ~2.9% control / ~3.5% treatment.
     Features f0-f11 drawn from mixed distributions matching Criteo summary stats.
     """
-    print("[3] Generating synthetic representative sample …")
+    print("[3] Generating synthetic representative sample ...")
     rng = np.random.default_rng(42)
     N = SAMPLE_N
 
@@ -154,17 +155,17 @@ def generate_synthetic() -> bool:
     })
 
     df.to_csv(RAW_CSV, index=False)
-    print(f"  Generated {len(df):,} rows → {RAW_CSV}")
+    print(f"  Generated {len(df):,} rows -> {RAW_CSV}")
     treat_cr = df[df.treatment==1].conversion.mean()*100
     ctrl_cr  = df[df.treatment==0].conversion.mean()*100
     print(f"  Control conv rate: {ctrl_cr:.2f}%  |  Treatment conv rate: {treat_cr:.2f}%")
     return True
 
 
-if __name__ == "__main__":
+def run():
     if os.path.exists(RAW_CSV):
         print(f"Data already present: {RAW_CSV}  ({os.path.getsize(RAW_CSV)/1e6:.1f} MB)")
-        sys.exit(0)
+        return
 
     success = (download_criteo_direct()
                or download_huggingface()
@@ -179,3 +180,7 @@ if __name__ == "__main__":
     print(f"Treatment dist: {df.treatment.value_counts().to_dict()}")
     print(f"Conversion rate (control):   {df[df.treatment==0].conversion.mean():.4f}")
     print(f"Conversion rate (treatment): {df[df.treatment==1].conversion.mean():.4f}")
+
+
+if __name__ == "__main__":
+    run()
