@@ -338,6 +338,24 @@ Model validated: monotone increase from decile 1→10 confirms lift model works.
 
 ## Dashboard
 
+### Executive Summary
+![Executive Summary](dashboard/06_executive_summary.png)
+
+### Incremental Lift by Feature Segment
+![Lift by Segment](dashboard/01_lift_by_segment.png)
+
+### ROI Comparison by Targeting Strategy
+![ROI Comparison](dashboard/02_roi_comparison.png)
+
+### Statistical Significance Summary
+![Significance Summary](dashboard/03_significance_summary.png)
+
+### Uplift Score Distribution & Qini Curve
+![Uplift Distribution](dashboard/04_uplift_distribution.png)
+
+### Decile Lift Curve (Model Validation)
+![Decile Lift Curve](dashboard/05_decile_lift_curve.png)
+
 | File | Chart | Key Insight |
 |---|---|---|
 | `01_lift_by_segment.png` | Bar: treatment vs control by f0/f1 quartile | Q4 f0 shows highest lift |
