@@ -1,0 +1,16 @@
+data/*.csv
+data/*.gz
+data/*.parquet
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+metastore_db/
+spark-warehouse/
+warehouse/
+derby.log
+*.log
+.DS_Store
+Thumbs.db
