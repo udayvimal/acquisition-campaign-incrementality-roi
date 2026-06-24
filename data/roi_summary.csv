@@ -1,0 +1,5 @@
+strategy,n_targeted,targeting_pct,organic_conversions,incremental_conversions,total_conversions,campaign_cost_usd,incremental_revenue_usd,incremental_profit_usd,roi_pct,incremental_cpa_usd
+A: Treat Nobody (baseline),0,0.0,44302,0.0,44301.9,0.0,0.0,0.0,0.0,0.0
+B: Treat Everyone,1500000,100.0,44302,9419.1,53721.0,75000.0,188382.12,113382.12,151.18,7.9625
+C: Target Top-10% Uplift Decile,150000,10.0,44302,1421.0,45722.9,7500.0,28419.0,20919.0,278.92,5.2782
+D: Target Top-20% Uplift Quintile,300000,20.0,44302,2566.4,46868.3,15000.0,51327.0,36327.0,242.18,5.8449

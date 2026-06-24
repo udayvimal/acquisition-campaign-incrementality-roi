@@ -1,0 +1,5 @@
+test,control_rate,treatment_rate,lift_pp,relative_lift_pct,chi2_stat,dof,p_value,significant,n_treatment,n_control,control_mean,treatment_mean,mean_diff,t_stat
+chi_square_conversion,2.9535,3.5814,0.6279,21.26,467.8444,1.0,0.0,True,749762,750238,,,,
+chi_square_visit,7.7189,10.1672,2.4483,31.72,2760.5372,1.0,0.0,True,749762,750238,,,,
+ttest_f0,,,,,,,0.200925,False,749762,750238,0.000186,0.002273,0.002087,1.2789
+ttest_f1,,,,,,,0.006474,True,749762,750238,0.996739,1.001172,0.004433,2.7228
