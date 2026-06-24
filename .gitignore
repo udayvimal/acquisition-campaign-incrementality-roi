@@ -1,4 +1,6 @@
-data/*.csv
+data/criteo_uplift_sample.csv
+data/criteo_uplift_raw.csv.gz
+data/uplift_scores.csv
 data/*.gz
 data/*.parquet
 venv/
